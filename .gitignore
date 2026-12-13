@@ -23,3 +23,7 @@ dist/
 # Others
 test/
 resume_points.txt
+
+# Generated machine learning artifacts
+backend/app/static/models/*.pkl
+backend/app/static/models/*.joblib

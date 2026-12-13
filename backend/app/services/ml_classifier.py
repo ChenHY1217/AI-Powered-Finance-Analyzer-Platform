@@ -1,71 +1,78 @@
-# backend/app/services/ml_classifier.py
+import logging
 import os
+from pathlib import Path
+
 import joblib
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import Pipeline
 
-MODEL_DIR = "app/static/models"
-MODEL_PATH = f"{MODEL_DIR}/merchant_classifier.pkl"
+logger = logging.getLogger(__name__)
 
-"""
-This module defines the MLClassifierService class, which encapsulates the logic for training and using a machine learning model to classify transaction merchants into categories. The service uses a TF-IDF vectorizer combined with a logistic regression classifier to learn from historical transaction data. The trained model is persisted to disk for reuse across application restarts, and a global singleton instance is provided for application-wide inference caching. The service includes error handling to ensure that if the model is not available or fails during prediction, it gracefully falls back to returning "Uncategorized".
-"""
+DEFAULT_MODEL_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "static"
+    / "models"
+    / "merchant_classifier.pkl"
+)
 
 class MLClassifierService:
+
     def __init__(self):
         self.pipeline = None
+        self.model_path = self._resolve_model_path()
+
         self._load_model()
 
+    @staticmethod
+    def _resolve_model_path() -> Path:
+        """
+        Prefer an explicitly deployed model when available.
+        Otherwise, use the bundled default model.
+        """
+
+        custom_path = os.getenv("ML_MODEL_PATH")
+
+        if custom_path:
+            custom_model = Path(custom_path)
+
+            if custom_model.is_file():
+                return custom_model
+
+        return DEFAULT_MODEL_PATH
+
     def _load_model(self):
-        """Loads the trained pipeline model from disk if it exists."""
-        if os.path.exists(MODEL_PATH):
-            try:
-                self.pipeline = joblib.load(MODEL_PATH)
-            except Exception:
-                self.pipeline = None
+        if not self.model_path.is_file():
+            raise RuntimeError(
+                "No classifier model available. "
+                "Build the backend image or run the training script."
+            )
 
-    def train_baseline_model(self, data: list[dict[str, str]]):
-        """
-        Trains a TF-IDF + Logistic Regression pipeline.
-        Data format: [{'merchant': 'Starbucks Cafe', 'category': 'Coffee'}, ...]
-        """
-        if not data:
-            return False
+        try:
+            self.pipeline = joblib.load(self.model_path)
 
-        # Extract features and targets
-        X = [item['merchant'].lower() for item in data]
-        y = [item['category'] for item in data]
+            logger.info(
+                "Classifier loaded from %s",
+                self.model_path,
+            )
 
-        # Check if we have enough distinct classes to train
-        if len(set(y)) < 2:
-            return False
-
-        # Build production ML pipeline: Char/word n-grams catch subtle typos in merchant strings
-        pipeline = Pipeline([
-            ('tfidf', TfidfVectorizer(ngram_range=(1, 2), analyzer='word', lowercase=True)),
-            ('clf', LogisticRegression(C=1.0, max_iter=1000, class_weight='balanced'))
-        ])
-
-        # Fit the model
-        pipeline.fit(X, y)
-        self.pipeline = pipeline
-
-        # Persist model to disk
-        os.makedirs(MODEL_DIR, exist_ok=True)
-        joblib.dump(pipeline, MODEL_PATH)
-        return True
+        except Exception as exc:
+            raise RuntimeError(
+                "Failed to load the classifier model."
+            ) from exc
 
     def predict_category(self, merchant: str) -> str:
-        """Predicts the category of a raw merchant string."""
-        if not self.pipeline:
-            return "Uncategorized"
-        
-        try:
-            prediction = self.pipeline.predict([merchant.lower()])
-            return prediction[0]
-        except Exception:
+
+        if not merchant or not merchant.strip():
             return "Uncategorized"
 
-# Instantiate a global singleton instance for application-wide inference caching
+        try:
+            prediction = self.pipeline.predict(
+                [merchant.strip().lower()]
+            )
+
+            return str(prediction[0])
+
+        except Exception:
+            logger.warning("Merchant classification failed")
+
+            return "Uncategorized"
+
 classifier_service = MLClassifierService()

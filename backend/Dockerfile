@@ -44,6 +44,21 @@ ENV PATH="/opt/venv/bin:$PATH"
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
+# Limit numerical library thread usage
+ENV OMP_NUM_THREADS=1
+ENV OPENBLAS_NUM_THREADS=1
+ENV MKL_NUM_THREADS=1
+
+# Generate the default classifier
+RUN python -m scripts.train_classifier
+
+# Prepare the persistent custom model volume directory.
+# The marker ensures Docker can populate a fresh volume
+# with the directory's initial contents and ownership.
+RUN mkdir -p /opt/model-artifacts \
+    && touch /opt/model-artifacts/.keep \
+    && chown -R appuser:appgroup /opt/model-artifacts
+
 USER appuser
 
 EXPOSE 8000

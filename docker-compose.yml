@@ -5,7 +5,6 @@ x-backend-environment: &backend-environment
   OPENAI_API_KEY: ${OPENAI_API_KEY:?OPENAI_API_KEY is required}
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
-  ENABLE_ML_TRAINING: ${ENABLE_ML_TRAINING:-false}
   ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
 
 x-app-security: &app-security
@@ -72,7 +71,9 @@ services:
     restart: unless-stopped
     expose:
       - "8000"
-    environment: *backend-environment
+    environment:
+      <<: *backend-environment
+      ML_MODEL_PATH: /opt/model-artifacts/merchant_classifier.pkl
     networks:
       - app_network
       - data_network
@@ -93,6 +94,8 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+    volumes:
+      - model_data:/opt/model-artifacts:ro
 
   frontend:
     <<: *app-security
@@ -146,9 +149,30 @@ services:
       retries: 3
       start_period: 10s
 
+  trainer:
+    <<: *app-security
+    image: finance-backend:local
+    pull_policy: never
+    profiles:
+      - training
+    command:
+      - python
+      - -m
+      - scripts.train_classifier
+      - --dataset
+      - /code/data/training_dataset.csv
+      - --output
+      - /opt/model-artifacts/merchant_classifier.pkl
+    volumes:
+      - model_data:/opt/model-artifacts
+    network_mode: none
+    restart: "no"
+
+
 volumes:
   postgres_data:
   redis_data:
+  model_data:
 
 networks:
   app_network:

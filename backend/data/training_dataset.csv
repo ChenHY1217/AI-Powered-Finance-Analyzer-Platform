@@ -1,0 +1,65 @@
+merchant,category
+Starbucks Coffee,Food & Drink
+Dunkin Coffee,Food & Drink
+Chipotle Mexican Grill,Food & Drink
+McDonalds Restaurant,Food & Drink
+Subway Sandwiches,Food & Drink
+Panera Bread Cafe,Food & Drink
+Dominos Pizza,Food & Drink
+Panda Express Restaurant,Food & Drink
+Uber Ride,Transportation
+Lyft Ride,Transportation
+Shell Gas Station,Transportation
+Exxon Gas Station,Transportation
+Mobil Fuel,Transportation
+Amtrak Train,Transportation
+Metro Transit,Transportation
+City Parking Garage,Transportation
+Netflix Subscription,Entertainment
+Spotify Music,Entertainment
+Hulu Streaming,Entertainment
+Disney Plus Streaming,Entertainment
+AMC Movie Theater,Entertainment
+Regal Cinema,Entertainment
+Steam Games,Entertainment
+PlayStation Network,Entertainment
+Amazon Marketplace,Shopping
+Target Retail,Shopping
+Best Buy Electronics,Shopping
+Apple Store,Shopping
+Nike Store,Shopping
+Macys Department Store,Shopping
+Uniqlo Clothing,Shopping
+Etsy Marketplace,Shopping
+Whole Foods Market,Groceries
+Trader Joes Grocery,Groceries
+Aldi Grocery,Groceries
+Kroger Supermarket,Groceries
+Publix Supermarket,Groceries
+Wegmans Food Market,Groceries
+Safeway Grocery,Groceries
+ShopRite Supermarket,Groceries
+National Grid Electricity,Utilities
+Con Edison Electricity,Utilities
+Verizon Wireless,Utilities
+ATT Wireless,Utilities
+Spectrum Internet,Utilities
+Comcast Internet,Utilities
+City Water Bill,Utilities
+Municipal Gas Bill,Utilities
+CVS Pharmacy,Healthcare
+Walgreens Pharmacy,Healthcare
+Dental Care Clinic,Healthcare
+Urgent Care Clinic,Healthcare
+Quest Diagnostics,Healthcare
+Labcorp Medical,Healthcare
+Physical Therapy Center,Healthcare
+City Medical Center,Healthcare
+Marriott Hotel,Travel
+Hilton Hotel,Travel
+Hyatt Hotel,Travel
+Delta Airlines,Travel
+United Airlines,Travel
+American Airlines,Travel
+Airbnb Reservation,Travel
+Expedia Booking,Travel

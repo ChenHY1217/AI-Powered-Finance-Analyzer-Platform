@@ -14,7 +14,6 @@ class Settings(BaseSettings):
 
     # Security configuration
     CORS_ORIGINS: str = "http://localhost:3000"
-    ENABLE_ML_TRAINING: bool = False
     ENABLE_API_DOCS: bool = False
 
     @property

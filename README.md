@@ -166,6 +166,59 @@ docker compose logs -f backend
 docker compose logs -f frontend
 ```
 
+## Machine Learning Training Pipeline
+
+The application uses a TF-IDF and logistic regression pipeline to classify transaction merchants into spending categories.
+
+### Default Model
+
+A default classifier is automatically trained during the backend Docker image build using the version-controlled synthetic dataset located at `backend/data/training_dataset.csv`.
+
+New installations can perform transaction classification immediately without manually training a model.
+
+### Optional Model Training
+
+Training and inference are separated into independent container workloads. The training container reuses the backend Docker image and runs only when explicitly requested.
+
+Build the backend image:
+
+```bash
+docker compose build backend
+```
+
+Execute the training workload:
+
+```bash
+docker compose --profile training run --rm --no-deps trainer
+```
+
+Restart the backend to load the newly trained model:
+
+```bash
+docker compose restart backend
+```
+
+### Native Training
+
+For non-containerized execution, install the backend Python dependencies and run the training script from the backend directory:
+
+```bash
+cd backend
+python -m scripts.train_classifier
+```
+
+### Model Persistence and Security
+
+Custom trained models are stored in the `model_data` Docker named volume. The training container has write access, while the production backend mounts the volume as read-only.
+
+The training container runs without network access and does not receive database credentials or external API secrets.
+
+The production backend performs inference only. Public training endpoints and automatic retraining from user transaction records are disabled.
+
+### Limitations
+
+The bundled synthetic dataset demonstrates the functionality and reproducibility of the training infrastructure. It is not sufficiently large or diverse to establish production-level classification accuracy.
+
 ## License
 
 This project is licensed under the terms in the repository license file.
