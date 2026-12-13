@@ -11,6 +11,11 @@ from app.models.user import User
 from app.models.budget import Budget
 from app.models.transaction import Transaction
 
+import asyncio
+import logging
+from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+
 DEV_PASSWORD_HASH = "dev-placeholder-password-hash"
 
 # Import API routers
@@ -19,6 +24,8 @@ from app.api.v1.ml import router as ml_router
 from app.api.v1.ai_chat import router as chat_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.auth import router as auth_router
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title=settings.PROJECT_NAME)
 
@@ -37,15 +44,59 @@ app.include_router(chat_router)
 app.include_router(analytics_router)
 app.include_router(auth_router)
 
-# Health check endpoint to verify API and DB connectivity
+# Liveness probe
+@app.get("/api/health/live")
+async def liveness_check():
+    return {"status": "alive"}
+
+# Readiness probe
 @app.get("/api/health")
 async def health_check(db: AsyncSession = Depends(get_db)):
+    database_status = "disconnected"
+    redis_status = "disconnected"
+
+    # Check PostgreSQL connectivity
     try:
-        # Execute raw SQL check to verify DB liveness
-        await db.execute(text("SELECT 1"))
-        return {"status": "healthy", "database": "connected"}
-    except Exception as e:
-        return {"status": "unhealthy", "database": str(e)}
+        await asyncio.wait_for(
+            db.execute(text("SELECT 1")),
+            timeout=3.0
+        )
+        database_status = "connected"
+
+    except Exception:
+        logger.warning("PostgreSQL health check failed")
+
+    # Check Redis connectivity
+    try:
+        async with Redis.from_url(
+            settings.REDIS_URL,
+            socket_connect_timeout=2,
+            socket_timeout=2
+        ) as redis_client:
+            await asyncio.wait_for(
+                redis_client.ping(),
+                timeout=3.0
+            )
+
+        redis_status = "connected"
+
+    except Exception:
+        logger.warning("Redis health check failed")
+
+    healthy = (
+        database_status == "connected"
+        and redis_status == "connected"
+    )
+
+    return JSONResponse(
+        status_code=200 if healthy else 503,
+        content={
+            "status": "healthy" if healthy else "unhealthy",
+            "database": database_status,
+            "redis": redis_status
+        }
+    )
+
     
 class UserCreate(BaseModel):
     email: str
