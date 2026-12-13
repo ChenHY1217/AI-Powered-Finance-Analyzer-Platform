@@ -219,6 +219,99 @@ The production backend performs inference only. Public training endpoints and au
 
 The bundled synthetic dataset demonstrates the functionality and reproducibility of the training infrastructure. It is not sufficiently large or diverse to establish production-level classification accuracy.
 
+## Docker Deployment
+
+### Prerequisites
+
+- Git
+- Docker Engine or Docker Desktop
+- Docker Compose v2
+- Bash and curl
+- Python 3 for integration testing
+
+### Installation
+
+Clone the repository:
+
+```bash
+git clone https://github.com/ChenHY1217/AI-Powered-Finance-Analyzer-Platform.git
+cd AI-Powered-Finance-Analyzer-Platform
+```
+
+Create the environment configuration:
+
+```bash
+cp .env.example .env
+```
+
+Configure the PostgreSQL credentials, JWT signing secret, and OpenAI API key in `.env`. Use strong, unique credentials and do not commit this file to version control.
+
+### Build and Deploy
+
+```bash
+./scripts/deploy.sh
+```
+
+Alternatively:
+
+```bash
+docker compose build backend frontend
+docker compose up -d
+```
+
+The deployment automatically builds the application images, generates the default merchant classifier, initializes persistent storage, executes Alembic database migrations, and starts the application services.
+
+Access the application at `http://localhost`.
+
+### Health Monitoring
+
+```bash
+docker compose ps -a
+curl http://localhost/api/health
+curl http://localhost/api/health/live
+```
+
+The migration container exits successfully after applying the database schema. The remaining application containers should report a healthy status.
+
+### Integration Testing
+
+Run automated tests against a test deployment:
+
+```bash
+python tests/smoke_test.py \
+  --base-url http://localhost \
+  --output benchmarks/results/smoke-test.json
+```
+
+The tests verify authentication, data ingestion, classification, transaction retrieval, forecasting, user isolation, and application readiness.
+
+Each execution creates synthetic test accounts and transaction records.
+
+### Optional ML Training
+
+```bash
+docker compose --profile training run --rm --no-deps trainer
+docker compose restart backend
+```
+
+Custom models are stored in a persistent named volume and loaded when the backend starts.
+
+### Stop the Application
+
+```bash
+docker compose down
+```
+
+Database records and custom model artifacts remain in Docker named volumes. Do not use the `-v` option unless you intentionally want to delete persistent application data.
+
+### Deployment Architecture
+
+The application consists of Next.js, FastAPI, PostgreSQL, Redis, and Nginx containers. A dedicated migration container manages database initialization, and an optional training container supports reproducible machine learning workloads.
+
+Only Nginx publishes a host port. Internal application and database communication occurs through isolated Docker bridge networks.
+
+The default HTTP configuration is intended for local development and controlled demonstrations. Public deployment requires HTTPS and appropriate cloud firewall configuration.
+
 ## License
 
 This project is licensed under the terms in the repository license file.
