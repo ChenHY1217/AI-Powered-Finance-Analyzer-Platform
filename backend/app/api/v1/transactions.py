@@ -9,6 +9,7 @@ from app.models.transaction import Transaction
 from app.schemas.transaction import TransactionResponse
 from app.services.ingestion import IngestionService
 from app.services.ml_classifier import classifier_service
+from app.core.config import settings
 
 router = APIRouter(prefix="/api/v1/transactions", tags=["Transactions"])
 
@@ -57,8 +58,8 @@ async def upload_transactions_file(
     await db.commit()
     for obj in db_transactions:
         await db.refresh(obj)
-
-    background_tasks.add_task(retrain_classifier_task)
+    if settings.ENABLE_ML_TRAINING:
+        background_tasks.add_task(retrain_classifier_task)
     return db_transactions
 
 @router.get("/", response_model=list[TransactionResponse])

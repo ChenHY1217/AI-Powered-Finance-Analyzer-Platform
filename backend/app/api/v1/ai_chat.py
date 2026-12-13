@@ -6,6 +6,9 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
 from app.services.ai_agent import ai_agent_service
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/chat", tags=["AI Copilot"])
 
@@ -24,8 +27,13 @@ async def chat_with_copilot(
     try:
         agent_reply = await ai_agent_service.chat_with_agent(current_user.id, payload.message, db)
         return ChatResponse(response=agent_reply)
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"AI Agent orchestration failed: {str(e)}"
+    except Exception as exc:
+        logger.warning(
+            "AI assistant request failed: %s",
+            type(exc).__name__,
         )
+
+        raise HTTPException(
+            status_code=502,
+            detail="The AI assistant is temporarily unavailable."
+        ) from None

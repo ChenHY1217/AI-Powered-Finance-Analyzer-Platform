@@ -4,11 +4,21 @@ x-backend-environment: &backend-environment
   PROJECT_NAME: Finance AI Platform
   OPENAI_API_KEY: ${OPENAI_API_KEY:?OPENAI_API_KEY is required}
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  ENABLE_ML_TRAINING: ${ENABLE_ML_TRAINING:-false}
+  ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+
+x-app-security: &app-security
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
 
 services:
   postgres:
     image: postgres:16-alpine
     container_name: finance_postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -28,6 +38,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: finance_redis
+    restart: unless-stopped
     volumes:
       - redis_data:/data
     networks:
@@ -38,18 +49,40 @@ services:
       timeout: 5s
       retries: 5
 
+  migration:
+    <<: *app-security
+    image: finance-backend:local
+    container_name: finance_migration
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-environment
+    networks:
+      - data_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   backend:
+    <<: *app-security
     image: finance-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: finance_backend
+    restart: unless-stopped
     expose:
       - "8000"
     environment: *backend-environment
     networks:
       - app_network
       - data_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD
@@ -60,19 +93,14 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migration:
-        condition: service_completed_successfully
 
   frontend:
+    <<: *app-security
     build:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: finance_frontend
+    restart: unless-stopped
     expose:
       - "3000"
     networks:
@@ -90,10 +118,11 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-  
+
   nginx:
     image: nginx:alpine
     container_name: finance_nginx
+    restart: unless-stopped
     ports:
       - "80:80"
     volumes:
@@ -116,19 +145,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-
-  
-  migration:
-    image: finance-backend:local
-    container_name: finance_migration
-    command: ["alembic", "upgrade", "head"]
-    environment: *backend-environment
-    networks:
-      - data_network
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
 
 volumes:
   postgres_data:
