@@ -17,6 +17,9 @@ dist/
 .vscode/
 *.db
 
+# benchamrks
+/benchmarks/
+
 # Others
 test/
 resume_points.txt
