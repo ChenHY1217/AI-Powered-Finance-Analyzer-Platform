@@ -13,6 +13,12 @@ x-app-security: &app-security
   cap_drop:
     - ALL
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -33,6 +39,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+      # Resource constraints
+    cpus: 0.5
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 100
+    logging: *default-logging
+
+    command:
+      - postgres
+      - -c
+      - shared_buffers=24MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=16MB
+      - -c
+      - max_connections=20
 
   redis:
     image: redis:7-alpine
@@ -47,6 +70,18 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    # Resource constraints
+    cpus: 0.25
+    mem_limit: 48m
+    memswap_limit: 48m
+    pids_limit: 32
+    logging: *default-logging
+    command:
+      - redis-server
+      - --maxmemory
+      - 24mb
+      - --maxmemory-policy
+      - noeviction
 
   migration:
     <<: *app-security
@@ -60,6 +95,13 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+    # Resource constraints
+    logging: *default-logging
+    cpus: 1.0
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 64
+    pull_policy: never
 
   backend:
     <<: *app-security
@@ -96,6 +138,12 @@ services:
       start_period: 30s
     volumes:
       - model_data:/opt/model-artifacts:ro
+    logging: *default-logging
+    # Resource constraints
+    cpus: 1.0
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 128
 
   frontend:
     <<: *app-security
@@ -121,6 +169,12 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    # Resource constraints
+    logging: *default-logging
+    cpus: 0.5
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 128
 
   nginx:
     image: nginx:alpine
@@ -148,6 +202,12 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    logging: *default-logging
+    # Resource constraints
+    cpus: 0.25
+    mem_limit: 48m
+    memswap_limit: 48m
+    pids_limit: 64
 
   trainer:
     <<: *app-security
@@ -167,7 +227,12 @@ services:
       - model_data:/opt/model-artifacts
     network_mode: none
     restart: "no"
-
+    logging: *default-logging
+    # Resource constraints
+    cpus: 1.0
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 128
 
 volumes:
   postgres_data:
