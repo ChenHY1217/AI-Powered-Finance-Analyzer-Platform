@@ -10,6 +10,19 @@ ENVIRONMENT="${1:-}"
 PYTHON="${PYTHON:-python3}"
 TRIALS=3
 
+# Prevent Git Bash from converting Linux container paths
+# into Windows filesystem paths.
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        export MSYS_NO_PATHCONV=1
+        export MSYS2_ARG_CONV_EXCL="*"
+        HOST_ROOT="$(cygpath -m "$ROOT")"
+        ;;
+    *)
+        HOST_ROOT="$ROOT"
+        ;;
+esac
+
 case "$ENVIRONMENT" in
     local|vmware|aws)
         ;;
@@ -109,7 +122,7 @@ for ((trial=1; trial<=TRIALS; trial++)); do
 
     docker compose --profile training run --rm \
         --no-deps \
-        -v "$ROOT/benchmarks/data/training_10000.csv:/tmp/training.csv:ro" \
+        -v "$HOST_ROOT/benchmarks/data/training_10000.csv:/tmp/training.csv:ro" \
         trainer \
         python -m scripts.train_classifier \
         --dataset /tmp/training.csv \
