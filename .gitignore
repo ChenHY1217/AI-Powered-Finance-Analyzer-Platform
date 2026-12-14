@@ -18,7 +18,8 @@ dist/
 *.db
 
 # benchamrks
-/benchmarks/
+/benchmarks/info/
+benchmarks/data/
 
 # Others
 test/
