@@ -1,257 +1,146 @@
-// frontend/src/app/transactions/page.tsx
 'use client';
-import { useEffect, useState, useRef } from 'react';
-import { api } from '@/utils/api';
-import { 
-  UploadCloud, 
-  Search, 
-  Filter, 
-  RefreshCw, 
-  CheckCircle2, 
-  AlertCircle,
-  FileText,
-  Calendar,
-  Tag,
-  DollarSign
-} from 'lucide-react';
 
-interface Transaction {
-  id: number;
-  amount: number;
-  merchant: string;
-  category: string;
-  timestamp: string;
+import { useMemo, useRef, useState } from 'react';
+import { FileSpreadsheet, Search, Upload, LoaderCircle } from 'lucide-react';
+import HistoryHeader from '@/components/HistoryHeader';
+import { money } from '@/components/AnimatedNumber';
+import { api, errorMessage } from '@/utils/api';
+import { filterTransactions, type Transaction } from '@/utils/dashboard';
+import { useDateRange } from '@/utils/useDateRange';
+import { useReport } from '@/utils/useReport';
+
+type Row = Transaction & { id: number; merchant: string };
+const colors = ['bg-mint/10 text-mint', 'bg-sky-400/10 text-sky-300', 'bg-violet-400/10 text-violet-300',
+  'bg-amber-400/10 text-amber-300', 'bg-rose-400/10 text-rose-300'];
+const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+function StatementUpload({ onComplete }: { onComplete: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [notice, setNotice] = useState<{ error: boolean; text: string }>();
+
+  async function upload(file?: File) {
+    if (!file || busy) return;
+    if (!file.name.endsWith('.csv')) {
+      setNotice({ error: true, text: 'Choose a .csv file.' });
+      return;
+    }
+    const body = new FormData();
+    body.append('file', file);
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const result = await api.post<Row[]>('/api/v1/transactions/upload', body, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const count = result.data.length;
+      setNotice({ error: false, text: `Imported ${count} transaction${count === 1 ? '' : 's'}. Current filters still apply.` });
+      onComplete();
+    } catch (error) {
+      setNotice({ error: true, text: errorMessage(error, 'Upload failed. Check the CSV and try again.') });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={`card bg-linear-to-br from-mint/5 to-transparent p-5 sm:p-6 ${dragging ? 'border-mint' : ''}`}
+      onDragOver={event => { event.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={event => {
+        event.preventDefault();
+        setDragging(false);
+        if (event.dataTransfer.files.length > 1) setNotice({ error: true, text: 'Drop one CSV at a time.' });
+        else upload(event.dataTransfer.files[0]);
+      }}>
+      <div className="flex flex-wrap items-center gap-4">
+        <FileSpreadsheet aria-hidden className="hidden rounded-xl bg-mint/10 p-3 text-mint @xl:block" size={48} />
+        <div className="min-w-48 flex-1">
+          <h2 className="font-semibold">Import a statement</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">Drop a CSV here with date, merchant and amount columns. Category is optional.</p>
+        </div>
+        <input type="file" hidden accept=".csv" ref={input} onChange={event => {
+          upload(event.target.files?.[0]);
+          event.target.value = '';
+        }} />
+        <button className="primary" disabled={busy} onClick={() => input.current?.click()}>
+          {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Upload size={17} />}
+          {busy ? 'Importing…' : 'Upload CSV'}
+        </button>
+      </div>
+      {notice && <p role="status" className={`mt-4 text-sm wrap-anywhere ${notice.error ? 'text-danger' : 'text-mint'}`}>{notice.text}</p>}
+    </section>
+  );
 }
 
 export default function TransactionsPage() {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const dates = useDateRange('transactions');
+  const { data, loading, error, refresh } = useReport<Row[]>('/api/v1/transactions/');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const categories = useMemo(() => [...new Set(data?.map(row => row.category))].sort(), [data]);
+  const rows = useMemo(() => filterTransactions(data ?? [], dates.period, search, category),
+    [data, dates.period, search, category]);
 
-  const fetchTransactions = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get('/api/v1/transactions/');
-      setTransactions(res.data);
-    } catch (err: any) {
-      console.error('Failed to load transactions:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchTransactions();
-  }, []);
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.name.endsWith('.csv')) {
-      setUploadStatus({ type: 'error', message: 'Only .csv files are supported.' });
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      setUploading(true);
-      setUploadStatus(null);
-      const res = await api.post('/api/v1/transactions/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setUploadStatus({
-        type: 'success',
-        message: `Successfully ingested ${res.data.length} transactions with ML categorization!`,
-      });
-      fetchTransactions();
-    } catch (err: any) {
-      setUploadStatus({
-        type: 'error',
-        message: err.response?.data?.detail || 'Failed to upload CSV file.',
-      });
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  // Get unique list of categories for filter dropdown
-  const categories = ['All', ...Array.from(new Set(transactions.map((t) => t.category)))];
-
-  // Filter and search logic
-  const filteredTransactions = transactions.filter((t) => {
-    const matchesSearch = t.merchant.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory === 'All' || t.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
+  function clear() {
+    setSearch('');
+    setCategory('');
+    dates.selectRange({ label: 'All time' });
+  }
 
   return (
-    <main className="p-8 space-y-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Transactions & Statement Ingestion</h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Upload statement CSVs or explore categorized financial records.
-          </p>
-        </div>
-        <button
-          onClick={fetchTransactions}
-          className="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white px-4 py-2 rounded-xl transition text-sm self-start md:self-auto"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh Data</span>
-        </button>
-      </div>
-
-      {/* Upload Zone Card */}
-      <div className="bg-slate-950 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-4">
-        <h2 className="text-lg font-semibold text-white flex items-center space-x-2">
-          <FileText className="text-emerald-400 h-5 w-5" />
-          <span>Upload Bank Statement (CSV)</span>
-        </h2>
-        <p className="text-xs text-slate-400">
-          File must include headers: <code className="text-emerald-400 bg-slate-900 px-1.5 py-0.5 rounded">date</code>,{' '}
-          <code className="text-emerald-400 bg-slate-900 px-1.5 py-0.5 rounded">merchant</code>,{' '}
-          <code className="text-emerald-400 bg-slate-900 px-1.5 py-0.5 rounded">amount</code>, and optional{' '}
-          <code className="text-emerald-400 bg-slate-900 px-1.5 py-0.5 rounded">category</code>.
-        </p>
-
-        {/* Upload Trigger Area */}
-        <div 
-          onClick={() => fileInputRef.current?.click()}
-          className="border-2 border-dashed border-slate-800 hover:border-emerald-500/50 hover:bg-slate-900/40 rounded-2xl p-8 text-center cursor-pointer transition flex flex-col items-center justify-center space-y-3"
-        >
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileUpload}
-            accept=".csv"
-            className="hidden"
-          />
-          <div className="h-12 w-12 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
-            {uploading ? (
-              <RefreshCw className="h-6 w-6 animate-spin text-emerald-400" />
-            ) : (
-              <UploadCloud className="h-6 w-6" />
-            )}
+    <main className="@container mx-auto max-w-[1500px] space-y-6 p-4 sm:p-7 xl:p-10">
+      <HistoryHeader title="Transactions" dates={dates} refresh={refresh} loading={loading} />
+      <StatementUpload onComplete={refresh} />
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 p-4 sm:p-6">
+          <h2 aria-live="polite" className="mr-auto w-full font-semibold @3xl:w-auto">
+            Activity {!loading && data && !error && <span className="ml-1 text-sm font-normal text-muted">{rows.length} of {data.length}</span>}
+          </h2>
+          <div className="relative w-full @xl:w-56">
+            <Search className="absolute top-3.5 left-3.5 text-muted" size={16} />
+            <input type="search" className="field pl-10" aria-label="Search by merchant" placeholder="Search by merchant"
+              value={search} onChange={event => setSearch(event.target.value)} />
           </div>
-          <div>
-            <span className="text-sm font-semibold text-slate-200">
-              {uploading ? 'Processing & Categorizing Records...' : 'Click to select or drag and drop statement CSV'}
-            </span>
-            <p className="text-xs text-slate-500 mt-0.5">Supports CSV up to 10MB</p>
-          </div>
-        </div>
-
-        {/* Upload Feedback Message */}
-        {uploadStatus && (
-          <div
-            className={`p-4 rounded-xl text-sm flex items-center space-x-3 border ${
-              uploadStatus.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                : 'bg-red-500/10 border-red-500/30 text-red-400'
-            }`}
-          >
-            {uploadStatus.type === 'success' ? (
-              <CheckCircle2 className="h-5 w-5 shrink-0" />
-            ) : (
-              <AlertCircle className="h-5 w-5 shrink-0" />
-            )}
-            <span>{uploadStatus.message}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row gap-4 justify-between items-center bg-slate-950 p-4 border border-slate-800 rounded-2xl">
-        {/* Search Input */}
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by merchant..."
-            className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-10 pr-4 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition placeholder-slate-500"
-          />
-        </div>
-
-        {/* Category Filter */}
-        <div className="flex items-center space-x-2 w-full sm:w-auto">
-          <Filter className="h-4 w-4 text-slate-500" />
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 transition w-full sm:w-auto"
-          >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
+          <select className="field @xl:w-44" aria-label="Category" value={category} onChange={event => setCategory(event.target.value)}>
+            <option value="">All categories</option>
+            {categories.map(name => <option key={name}>{name}</option>)}
           </select>
+          <button onClick={clear} className="py-2 text-sm text-mint hover:underline">Clear filters</button>
         </div>
-      </div>
-
-      {/* Transactions Data Table */}
-      <div className="bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
         {loading ? (
-          <div className="flex items-center justify-center p-16 text-slate-500 space-x-3">
-            <RefreshCw className="animate-spin h-6 w-6 text-emerald-400" />
-            <span>Loading records from database...</span>
+          <div role="status" aria-label="Loading transactions" className="space-y-3 p-5">
+            {[1,2,3,4,5].map(i => <div key={i} className="skeleton h-12" />)}
           </div>
-        ) : filteredTransactions.length === 0 ? (
-          <div className="p-16 text-center text-slate-500 space-y-2">
-            <p className="text-base font-semibold text-slate-400">No transactions found</p>
-            <p className="text-xs">Try clearing search filters or upload a new CSV file above.</p>
-          </div>
+        ) : error ? (
+          <p role="alert" className="p-8 text-center">Couldn’t load transactions. <button onClick={refresh} className="text-mint">Retry</button></p>
+        ) : !rows.length ? (
+          <p className="border-t border-line px-5 py-14 text-center text-muted">
+            {data?.length ? 'No matches. Try a wider date range or clear your filters.' : 'Upload a statement to see your transactions here.'}
+          </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-800 bg-slate-900/50 text-xs uppercase tracking-wider text-slate-400 font-medium">
-                  <th className="py-4 px-6">Date</th>
-                  <th className="py-4 px-6">Merchant</th>
-                  <th className="py-4 px-6">Category</th>
-                  <th className="py-4 px-6 text-right">Amount</th>
+          <table className="block w-full text-left text-sm @2xl:table">
+            <thead className="sr-only bg-canvas/50 text-xs text-muted @2xl:not-sr-only">
+              <tr><th className="px-6 py-4">Merchant</th><th>Date</th><th>Category</th><th className="px-6 text-right">Amount</th></tr>
+            </thead>
+            <tbody className="block divide-y divide-line border-t border-line @2xl:table-row-group">
+              {rows.map(row => (
+                <tr key={row.id} className="grid grid-cols-[1fr_auto] items-center gap-2 p-4 transition-colors hover:bg-hover @2xl:table-row">
+                  <td className="font-medium wrap-anywhere @2xl:max-w-60 @2xl:px-6 @2xl:py-4">{row.merchant}</td>
+                  <td className="row-start-2 text-xs whitespace-nowrap text-muted @2xl:pr-3 @2xl:text-sm">{date.format(new Date(row.timestamp))}</td>
+                  <td className="row-start-3 @2xl:max-w-48">
+                    <span className={`inline-block rounded-full px-3 py-1 text-xs font-medium wrap-anywhere ${colors[categories.indexOf(row.category) % colors.length]}`}>
+                      {row.category}
+                    </span>
+                  </td>
+                  <td className="col-start-2 row-start-1 text-right font-semibold @2xl:px-6">{money(Number(row.amount))}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800 text-sm">
-                {filteredTransactions.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-slate-900/30 transition">
-                    <td className="py-4 px-6 text-slate-400 whitespace-nowrap">
-                      <div className="flex items-center space-x-2">
-                        <Calendar className="h-4 w-4 text-slate-600" />
-                        <span>{new Date(tx.timestamp).toLocaleDateString()}</span>
-                      </div>
-                    </td>
-                    <td className="py-4 px-6 font-medium text-white whitespace-nowrap">
-                      {tx.merchant}
-                    </td>
-                    <td className="py-4 px-6 whitespace-nowrap">
-                      <span className="inline-flex items-center space-x-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1 rounded-full text-xs font-medium">
-                        <Tag className="h-3 w-3" />
-                        <span>{tx.category}</span>
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-right font-semibold text-white whitespace-nowrap">
-                      ${Number(tx.amount).toFixed(2)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         )}
-      </div>
+      </section>
     </main>
   );
 }

@@ -18,3 +18,10 @@ api.interceptors.request.use((config) => {
 
   return config;
 });
+
+export function errorMessage(error: unknown, fallback: string) {
+  if (!axios.isAxiosError(error)) return fallback;
+  const detail = error.response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  return typeof detail?.[0]?.msg === 'string' ? detail[0].msg : fallback;
+}

@@ -1,26 +1,71 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@theme {
+  --color-canvas: #0d0f12;
+  --color-rail: #111316;
+  --color-panel: #181b20;
+  --color-hover: #22262c;
+  --color-line: #2a2e35;
+  --color-ink: #f3f4f6;
+  --color-muted: #9ca3af;
+  --color-accent: #10b981;
+  --color-mint: #34d399;
+  --color-danger: #f87171;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color-scheme: dark;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: 3px;
+}
+
+@layer components {
+  .field {
+    @apply w-full min-w-0 rounded-xl border border-line bg-canvas/70 px-4 py-3 text-sm text-ink placeholder:text-muted transition focus:border-mint;
+  }
+  .primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-mint px-4 py-3 text-sm font-semibold text-canvas transition hover:brightness-110 active:scale-95 disabled:opacity-50;
+  }
+  .card {
+    @apply min-w-0 rounded-[20px] border border-line bg-panel/85 shadow-lg shadow-black/10;
+  }
+  .icon-button {
+    @apply inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-hover hover:text-ink active:scale-95;
+  }
+  .skeleton {
+    @apply rounded-lg bg-hover;
+    background-image: linear-gradient(110deg, transparent 35%, #ffffff09 50%, transparent 65%);
+    background-size: 240% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+}
+
+button:enabled { cursor: pointer; }
+body:has(dialog[open]) { overflow: hidden; }
+.page-entry { animation: enter 250ms ease-out; }
+.drawer[open] { animation: slide-in 220ms ease-out; }
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes slide-in {
+  from { transform: translateX(-100%); }
+}
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }
