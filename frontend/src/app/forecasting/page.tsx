@@ -1,104 +1,98 @@
-// frontend/src/app/forecasting/page.tsx
 'use client';
-import { useEffect, useState } from 'react';
-import { api } from '@/utils/api';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
-import { TrendingUp, Sparkles, RefreshCw, AlertCircle } from 'lucide-react';
 
-export default function ForecastingView() {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+import Link from 'next/link';
+import { isAxiosError } from 'axios';
+import { CalendarDays, ChartSpline, TrendingUp } from 'lucide-react';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import AnimatedNumber, { money } from '@/components/AnimatedNumber';
+import { useReport } from '@/utils/useReport';
 
-  const fetchForecast = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await api.get('/api/v1/analytics/forecast');
-      setData(res.data);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || "Failed to compile predictive metrics pipeline.");
-    } finally {
-      setLoading(false);
-    }
-  };
+interface Point { date: string; amount: number }
+interface Forecast {
+  historical: Point[];
+  forecast: Point[];
+  metrics: { historical_average_daily: number; predicted_cumulative_next_month: number };
+}
 
-  useEffect(() => {
-    fetchForecast();
-  }, []);
+const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', style: 'currency', currency: 'USD' });
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-slate-900 text-slate-400">
-        <RefreshCw className="animate-spin h-8 w-8 mr-3 text-cyan-400" /> Computing Time-Series Trend Projections...
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="p-8 max-w-2xl mx-auto mt-20 bg-slate-950 border border-red-900/30 rounded-2xl text-center space-y-4">
-        <AlertCircle className="h-12 w-12 text-red-400 mx-auto" />
-        <h2 className="text-xl font-bold text-white">Cold-Start Error Context</h2>
-        <p className="text-sm text-slate-400">{error}</p>
-        <button onClick={fetchForecast} className="px-4 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs hover:bg-slate-700 transition">
-          Retry Aggregations
-        </button>
-      </div>
-    );
-  }
-
-  // Flatten both historical and forecast datasets into a uniform timeline sequence for Recharts
-  const chartData = [...data.historical, ...data.forecast];
-
+function Projection({ data }: { data: Forecast }) {
+  const timeline = [
+    ...data.historical.map(point => ({ date: point.date, actual: point.amount })),
+    ...data.forecast.map(point => ({ date: point.date, projected: point.amount })),
+  ];
   return (
-    <main className="p-8 space-y-8 max-w-6xl mx-auto">
-      <div>
-        <h1 className="text-3xl font-bold text-white flex items-center space-x-2">
-          <Sparkles className="text-cyan-400 h-7 w-7" />
-          <span>Predictive Spend Forecasting</span>
-        </h1>
-        <p className="text-slate-400 mt-1">Polynomial regression time-series models modeling structural user cashflow velocity.</p>
+    <>
+      <div className="grid gap-5 @xl:grid-cols-2">
+        <section className="card p-6">
+          <h2 className="flex items-center gap-3 text-sm text-gray-300"><CalendarDays size={19} className="text-mint" />Average per spending day</h2>
+          <p className="mt-4 text-3xl font-semibold tracking-tight wrap-anywhere"><AnimatedNumber value={data.metrics.historical_average_daily} currency /></p>
+        </section>
+        <section className="card border-mint/20 bg-linear-to-br from-[#16352e] to-[#12201e] p-6">
+          <h2 className="flex items-center gap-3 text-sm text-gray-300"><TrendingUp size={19} className="text-mint" />Projected total · Next 30 days</h2>
+          <p className="mt-4 text-3xl font-semibold tracking-tight wrap-anywhere"><AnimatedNumber value={data.metrics.predicted_cumulative_next_month} currency /></p>
+        </section>
       </div>
-
-      {/* KPI Callout Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="p-6 bg-slate-950 border border-slate-800 rounded-2xl">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Historical Daily Outflow Average</p>
-          <p className="text-3xl font-bold text-white mt-2">${data.metrics.historical_average_daily.toFixed(2)}</p>
-        </div>
-        <div className="p-6 bg-linear-to-br from-slate-950 to-cyan-950/20 border border-cyan-900/30 rounded-2xl">
-          <p className="text-xs font-semibold text-cyan-400 uppercase tracking-wider">Projected Next 30-Day Total Spending</p>
-          <p className="text-3xl font-bold text-cyan-300 mt-2">${data.metrics.predicted_cumulative_next_month.toFixed(2)}</p>
-        </div>
-      </div>
-
-      {/* Main Visualization Canvas */}
-      <div className="p-6 bg-slate-950 border border-slate-800 rounded-2xl">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-lg font-semibold text-white">Extrapolated Expenditure Vector</h2>
-          <div className="flex space-x-4 text-xs">
-            <span className="flex items-center text-emerald-400"><span className="w-2 h-2 rounded-full bg-emerald-400 mr-2" /> Historical</span>
-            <span className="flex items-center text-cyan-400"><span className="w-2 h-2 rounded-full bg-cyan-400 mr-2" /> ML Projection</span>
+      <section className="card p-4 sm:p-6">
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+          <h2 className="text-lg font-semibold">Daily spending</h2>
+          <div className="flex items-center gap-2 text-xs text-gray-300">
+            <span className="w-5 border-t-2 border-mint" />Historical
+            <span className="ml-3 w-5 border-t-2 border-dashed border-sky-300" />Projected
           </div>
         </div>
-        <div className="h-96 w-full">
+        <div className="h-72 sm:h-96">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-              <XAxis dataKey="date" stroke="#64748b" fontSize={11} tickLine={false} />
-              <YAxis stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip
-                contentStyle={{ backgroundColor: '#020617', borderColor: '#1e293b', borderRadius: '12px' }}
-                labelStyle={{ color: '#fff' }}
-              />
-              {/* Separate rendering vectors to split active metrics from predictive forecasting visually */}
-              <Line type="monotone" dataKey="amount" stroke="#10b981" strokeWidth={2.5} dot={false} activeDot={{ r: 6 }} connectNulls />
-              <Line type="monotone" dataKey="amount" stroke="#06b6d4" strokeWidth={2.5} strokeDasharray="5 5" dot={false} connectNulls />
-            </LineChart>
+            <AreaChart data={timeline} margin={{ right: 12, top: 8 }}>
+              <defs>
+                <linearGradient id="actual-fill" x1="0" x2="0" y1="0" y2="1">
+                  <stop stopColor="#34d399" stopOpacity={0.32} />
+                  <stop offset="1" stopColor="#34d399" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} strokeDasharray="4 5" stroke="#34383f" />
+              <XAxis dataKey="date" tickFormatter={value => day.format(new Date(value))} minTickGap={24}
+                stroke="#adb4be" fontSize={11} axisLine={false} tickLine={false} tickMargin={10} />
+              <YAxis tickFormatter={compact.format} width={52} stroke="#adb4be" fontSize={11} axisLine={false} tickLine={false} />
+              <Tooltip formatter={value => money(Number(value))} itemStyle={{ color: '#f3f4f6' }}
+                contentStyle={{ background: '#111316ef', border: '1px solid #363c43', borderRadius: 12, fontSize: 13 }} />
+              <Area dataKey="actual" name="Historical" stroke="#34d399" fill="url(#actual-fill)" strokeWidth={2} dot={false} animationDuration={600} />
+              <Area dataKey="projected" name="Projected" stroke="#7dd3fc" strokeDasharray="5 5" fill="#7dd3fc" fillOpacity={0.08} strokeWidth={2} dot={false} animationDuration={600} />
+            </AreaChart>
           </ResponsiveContainer>
         </div>
-      </div>
+        <p className="mt-5 text-xs text-muted">The dashed line estimates future spending based on your transaction history.</p>
+      </section>
+    </>
+  );
+}
+
+export default function ForecastingView() {
+  const { data, loading, error, refresh } = useReport<Forecast>('/api/v1/analytics/forecast');
+  const needsHistory = isAxiosError(error) && error.response?.status === 400;
+  return (
+    <main className="@container mx-auto max-w-[1500px] space-y-6 p-4 sm:p-7 xl:p-10">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Forecasting</h1>
+        <p className="mt-1.5 text-sm text-muted">Your spending history and 30-day outlook</p>
+      </header>
+      {loading ? (
+        <div role="status" aria-label="Loading forecast" className="space-y-5">
+          <div className="grid gap-5 @xl:grid-cols-2"><div className="skeleton h-32" /><div className="skeleton h-32" /></div>
+          <div className="skeleton h-96" />
+        </div>
+      ) : data && !error ? <Projection data={data} /> : (
+        <section className="card px-5 py-16 text-center">
+          <ChartSpline className="mx-auto mb-5 text-mint" size={36} />
+          <h2 className="text-xl font-semibold">{needsHistory ? 'Your forecast needs more history' : 'Couldn’t load your forecast'}</h2>
+          {needsHistory && <p className="mt-2 text-sm text-muted">Import expenses from at least five different days to see a forecast.</p>}
+          <div className="mt-6 flex flex-wrap justify-center gap-4">
+            {needsHistory && <Link className="primary" href="/transactions">Go to transactions</Link>}
+            <button onClick={refresh} className="rounded-xl border border-line px-4 py-3 text-sm hover:bg-hover">Try again</button>
+          </div>
+        </section>
+      )}
     </main>
   );
 }

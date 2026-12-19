@@ -9,13 +9,13 @@ from app.models.transaction import Transaction
 class ForecastingService:
     @staticmethod
     async def generate_spending_forecast(db: AsyncSession, user_id: int, forecast_days: int = 30) -> dict:
-        # 1. Fetch historical transactions
+        # Filter before grouping so deposits cannot offset purchases on the same day.
         result = await db.execute(
             select(
                 func.date(Transaction.timestamp).label("tx_date"),
                 func.sum(Transaction.amount).label("daily_total")
             )
-            .where(Transaction.user_id == user_id)
+            .where(Transaction.user_id == user_id, Transaction.amount > 0)
             .group_by(func.date(Transaction.timestamp))
             .order_by(func.date(Transaction.timestamp).asc())
         )
@@ -23,7 +23,7 @@ class ForecastingService:
 
         if len(rows) < 5:
             return {
-                "error": "Insufficient data baseline. Please upload at least 5 distinct days of transactions."
+                "error": "Forecasting requires expenses on at least five different days."
             }
 
         # 2. Parse dates and daily spend

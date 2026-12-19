@@ -1,6 +1,8 @@
 # .gitignore
 # Environments
 .env
+.env.*
+!.env.example
 venv/
 __pycache__/
 *.pyc
@@ -15,6 +17,16 @@ dist/
 .vscode/
 *.db
 
+# benchamrks
+/benchmarks/info/
+benchmarks/data/
+/benchmarks/results/
+/benchmarks/benchmark-analysis/
+
 # Others
 test/
 resume_points.txt
+
+# Generated machine learning artifacts
+backend/app/static/models/*.pkl
+backend/app/static/models/*.joblib

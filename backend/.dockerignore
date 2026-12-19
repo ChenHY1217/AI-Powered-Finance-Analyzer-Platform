@@ -9,3 +9,15 @@ __pycache__/
 .env
 .git/
 .gitignore
+
+.env.*
+!.env.example
+
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Generate the default model inside the image
+app/static/models/*.pkl
+app/static/models/*.joblib

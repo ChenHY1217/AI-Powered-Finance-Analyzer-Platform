@@ -1,168 +1,114 @@
-// frontend/src/app/page.tsx
 'use client';
-import { useEffect, useState } from 'react';
-import { api } from '@/utils/api';
-import { useAuthStore } from '@/store/useAuthStore';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { DollarSign, ArrowUpRight, TrendingUp, RefreshCw } from 'lucide-react';
 
-interface Transaction {
-  id: number;
-  amount: number;
-  merchant: string;
-  category: string;
-  timestamp: string;
+import Link from 'next/link';
+import { useMemo } from 'react';
+import { ArrowRight, Layers, ReceiptText, Sparkles, Wallet } from 'lucide-react';
+import { useReport } from '@/utils/useReport';
+import AnimatedNumber from '@/components/AnimatedNumber';
+import SpendingCharts from '@/components/SpendingCharts';
+
+import HistoryHeader from '@/components/HistoryHeader';
+import { useDateRange } from '@/utils/useDateRange';
+import { summarize, type Transaction } from '@/utils/dashboard';
+
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+
+function SpendingLines() {
+  return (
+    <svg aria-hidden viewBox="0 0 180 90" className="pointer-events-none absolute right-0 bottom-0 w-1/2 text-mint">
+      {Array.from({ length: 14 }, (_, i) => (
+        <path key={i} d={`M0 95 C60 ${10 + i * 7}, 110 ${130 - i * 6}, 185 ${5 + i * 4}`}
+          fill="none" stroke="currentColor" strokeWidth=".8" opacity={0.12 + i * 0.02} />
+      ))}
+    </svg>
+  );
 }
 
 export default function Dashboard() {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [loading, setLoading] = useState(true);
-  const loggedInEmail = useAuthStore((state) => state.email);
+  const { data, loading, error: failed, refresh } = useReport<Transaction[]>('/api/v1/transactions/');
+  const dates = useDateRange('dashboard');
+  const { period, selectRange } = dates;
+  const { categories, spending, count, change } = useMemo(() => summarize(data ?? [], period), [data, period]);
 
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get('/api/v1/transactions/');
-      setTransactions(res.data);
-    } catch (err) {
-      console.error("Error fetching metrics", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  // Compute local aggregations
-  const totalSpending = transactions.reduce((acc, curr) => acc + Number(curr.amount), 0);
-  
-  const categoryMap = transactions.reduce((acc: any, curr) => {
-    acc[curr.category] = (acc[curr.category] || 0) + Number(curr.amount);
-    return acc;
-  }, {});
-
-  const pieData = Object.keys(categoryMap).map((key) => ({
-    name: key,
-    value: categoryMap[key],
-  }));
-
-  const COLORS = ['#10b981', '#06b6d4', '#6366f1', '#f59e0b', '#ec4899'];
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-slate-900 text-slate-400">
-        <RefreshCw className="animate-spin h-8 w-8 mr-3 text-emerald-400" /> Loading System Data...
-      </div>
-    );
-  }
+  const metrics = [
+    { label: 'Total spending', icon: Wallet, content: <AnimatedNumber value={spending} currency /> },
+    { label: 'Transactions', icon: ReceiptText, content: <AnimatedNumber value={count} /> },
+    { label: 'Top category', icon: Layers, content: categories[0]?.name ?? '—' },
+  ];
 
   return (
-    <main className="p-8 space-y-8">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-white">Financial Dashboard</h1>
-          <p className="text-slate-400">Overview performance analytics for active account: {loggedInEmail ?? 'Unknown account'}</p>
-        </div>
-        <button 
-          onClick={fetchDashboardData}
-          className="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white px-4 py-2 rounded-xl transition text-sm"
-        >
-          <RefreshCw className="h-4 w-4" />
-          <span>Refresh Metrics</span>
-        </button>
-      </div>
+    <main className="@container mx-auto max-w-[1500px] space-y-6 p-4 sm:p-7 xl:p-10">
+      <HistoryHeader title="Dashboard" dates={dates} refresh={refresh} loading={loading} />
 
-      {/* Summary KPI Widgets */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="p-6 bg-slate-950 border border-slate-800 rounded-2xl flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-slate-400 uppercase tracking-wider">Total Aggregated Outflow</p>
-            <p className="text-3xl font-bold text-white mt-2">${totalSpending.toFixed(2)}</p>
-          </div>
-          <div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl">
-            <DollarSign className="h-6 w-6" />
-          </div>
-        </div>
-        <div className="p-6 bg-slate-950 border border-slate-800 rounded-2xl flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-slate-400 uppercase tracking-wider">Total Tracked Transactions</p>
-            <p className="text-3xl font-bold text-white mt-2">{transactions.length}</p>
-          </div>
-          <div className="p-3 bg-cyan-500/10 text-cyan-400 rounded-xl">
-            <ArrowUpRight className="h-6 w-6" />
-          </div>
-        </div>
-        <div className="p-6 bg-slate-950 border border-slate-800 rounded-2xl flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-slate-400 uppercase tracking-wider">Primary Category Expense</p>
-            <p className="text-3xl font-bold text-white mt-2">
-              {pieData.sort((a,b) => b.value - a.value)[0]?.name || 'N/A'}
-            </p>
-          </div>
-          <div className="p-3 bg-indigo-500/10 text-indigo-400 rounded-xl">
-            <TrendingUp className="h-6 w-6" />
-          </div>
-        </div>
-      </div>
-
-      {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="p-6 bg-slate-950 border border-slate-800 rounded-2xl lg:col-span-2">
-          <h2 className="text-lg font-semibold text-white mb-4">Expenditure by Category</h2>
-          <div className="h-80 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={pieData}>
-                <XAxis dataKey="name" stroke="#64748b" fontSize={12} tickLine={false} />
-                <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
-                <Tooltip 
-                  contentStyle={{ backgroundColor: '#020617', borderColor: '#1e293b', borderRadius: '12px' }}
-                  labelStyle={{ color: '#fff' }}
-                />
-                <Bar dataKey="value" fill="#10b981" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="p-6 bg-slate-950 border border-slate-800 rounded-2xl flex flex-col justify-between">
-          <h2 className="text-lg font-semibold text-white mb-2">Category Proportions</h2>
-          <div className="h-60 w-full flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={80}
-                  paddingAngle={5}
-                  dataKey="value"
-                >
-                  {pieData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                  contentStyle={{ backgroundColor: '#020617', borderColor: '#1e293b', borderRadius: '12px' }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="space-y-1">
-            {pieData.map((item, idx) => (
-              <div key={item.name} className="flex justify-between text-xs text-slate-400 px-2 py-1">
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[idx % COLORS.length] }} />
-                  <span>{item.name}</span>
-                </div>
-                <span className="font-semibold text-slate-200">${item.value.toFixed(2)}</span>
-              </div>
+      {failed ? (
+        <section role="alert" className="card p-8 text-center">
+          <h2 className="font-semibold">Couldn’t load your transactions</h2>
+          <button className="mt-3 text-sm text-mint hover:underline" onClick={refresh}>Try again</button>
+        </section>
+      ) : (
+        <div className="space-y-5" aria-busy={loading}>
+          {loading && <span role="status" className="sr-only">Loading dashboard</span>}
+          <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @2xl:gap-5">
+            {metrics.map(({ label, icon: Icon, content }, i) => (
+              <section key={label} className={`card relative overflow-hidden p-4 transition motion-safe:hover:-translate-y-0.5 hover:shadow-xl @2xl:p-6
+                ${i === 0 ? 'col-span-2 border-mint/20 bg-linear-to-br from-[#16352e] to-[#12201e] @2xl:col-span-1' : ''}`}>
+                {i === 0 && <SpendingLines />}
+                <h2 className="relative flex flex-wrap items-center gap-2.5 text-sm font-medium text-gray-300">
+                  <span className="rounded-xl bg-mint/10 p-2 text-mint"><Icon size={18} /></span>
+                  {label}
+                </h2>
+                {loading ? <div className="skeleton mt-5 h-9 w-3/5" /> : (
+                  <p key={period?.dates ?? 'all'} className="relative mt-5 text-xl font-semibold tracking-tight wrap-anywhere @2xl:text-2xl @4xl:text-3xl">{content}</p>
+                )}
+                {i === 0 && !loading && period && spending > 0 && (
+                  <p className="relative mt-2 text-xs leading-5 text-gray-300">
+                    {change === null ? 'No prior spending to compare' : (
+                      <>
+                        <span className={change > 0 ? 'font-semibold text-red-300' : 'font-semibold text-mint'}>
+                          {percent.format(change)}
+                        </span> vs {period.previousDates}
+                      </>
+                    )}
+                  </p>
+                )}
+              </section>
             ))}
           </div>
+          <div className="grid gap-5 @4xl:grid-cols-[minmax(0,1.8fr)_minmax(300px,1fr)]">
+            {loading ? ['bars', 'donut'].map(type => (
+              <div key={type} className="card h-[420px] p-6">
+                <div className="skeleton mb-8 h-6 w-44" />
+                <div className={type === 'bars' ? 'skeleton h-72' : 'skeleton mx-auto size-44 rounded-full'} />
+                {type === 'donut' && <div className="skeleton mt-6 h-24" />}
+              </div>
+            )) : categories.length ? <SpendingCharts categories={categories} /> : data?.length ? (
+              <section className="card col-span-full px-6 py-16 text-center">
+                <h2 className="text-lg font-semibold">{count ? 'No expenses to show' : 'No transactions in this range'}</h2>
+                {count > 0 && <p className="mt-2 text-sm text-muted">Only positive amounts count toward spending.</p>}
+                {period ? (
+                  <button onClick={() => selectRange({ label: 'All time' })} className="mt-3 text-sm text-mint hover:underline">
+                    Show all transactions
+                  </button>
+                ) : (
+                  <Link href="/transactions" className="mt-3 inline-block text-sm text-mint hover:underline">View transactions</Link>
+                )}
+              </section>
+            ) : (
+              <section className="card col-span-full px-6 py-16 text-center">
+                <ReceiptText className="mx-auto mb-4 text-mint" />
+                <h2 className="text-lg font-semibold">No transactions yet</h2>
+                <p className="mt-2 text-sm text-muted">Upload a statement to see your spending by category.</p>
+                <Link href="/transactions" className="mt-6 inline-block rounded-xl bg-mint px-4 py-3 text-sm font-semibold text-canvas transition hover:brightness-110">Go to transactions</Link>
+              </section>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+      <Link href="/ai-chat" className="card group flex items-center gap-3 bg-panel/60 p-5 text-sm font-medium backdrop-blur-lg transition hover:border-mint/30 hover:bg-hover">
+        <Sparkles className="shrink-0 text-mint" size={19} />
+        Ask AI about your spending
+        <ArrowRight className="ml-auto text-muted transition group-hover:translate-x-1 group-hover:text-mint" size={18} />
+      </Link>
     </main>
   );
 }
